@@ -74,6 +74,44 @@ def test_registro_crea_usuario_y_devuelve_tokens():
     assert usuario.rol == Usuario.Rol.APRENDIZ
 
 
+def test_registro_manda_el_codigo_de_verificacion_de_una_vez():
+    # Alan: "yo quería que se verificara al registrar" -- no debe hacer
+    # falta ir al perfil y pulsar "Verificar correo" por separado.
+    respuesta = APIClient().post(
+        "/api/registro/",
+        {"username": "se_verifica_solo", "email": "se_verifica_solo@example.com", "password": "ContraseñaSegura123"},
+        format="json",
+    )
+
+    assert respuesta.status_code == 201
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == ["se_verifica_solo@example.com"]
+
+    usuario = Usuario.objects.get(username="se_verifica_solo")
+    assert usuario.codigos_verificacion_email.exists()
+    codigo = usuario.codigos_verificacion_email.get().codigo
+    assert codigo in mail.outbox[0].body
+
+
+def test_registro_no_falla_si_el_envio_del_codigo_truena(monkeypatch):
+    # La cuenta ya existe en cuanto esto se llama -- perder el registro
+    # entero por un correo que no salió sería peor que dejarlo seguir y que
+    # pida el código de nuevo desde su perfil.
+    def revienta(*args, **kwargs):
+        raise RuntimeError("Brevo simulado caído")
+
+    monkeypatch.setattr("apps.accounts.services.send_mail", revienta)
+
+    respuesta = APIClient().post(
+        "/api/registro/",
+        {"username": "registro_pese_al_correo", "email": "registro_pese_al_correo@example.com", "password": "ContraseñaSegura123"},
+        format="json",
+    )
+
+    assert respuesta.status_code == 201
+    assert Usuario.objects.filter(username="registro_pese_al_correo").exists()
+
+
 def test_registro_no_permite_elegir_rol():
     respuesta = APIClient().post(
         "/api/registro/",

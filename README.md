@@ -264,7 +264,12 @@ palabra en varias lenguas originarias. Ver `apps/progress/services.py`.
   excede. Los 90/min no son un redondeo: la prueba de campo son varios
   grupos de 60+ alumnos que se registran a la vez desde la única IP
   pública de la escuela, y con los 10/min que había antes, del undécimo en
-  adelante recibía `429`.
+  adelante recibía `429`. Además manda de una vez el código de verificación
+  de correo (ver `verificar-email/` más abajo) — no hace falta un segundo
+  paso desde el perfil para recibirlo. Envuelto en try/except: si ese envío
+  falla (Brevo caído), el registro igual responde `201` — la cuenta ya
+  existe, y perderla por un correo que no salió sería peor que dejar que el
+  alumno pida el código de nuevo desde su perfil.
 - `POST /api/token/` / `POST /api/token/refresh/` — JWT (login normal para
   usuarios ya registrados). Body de `POST /api/token/`:
   `{"email": "...", "password": "..."}` — **por correo, no por username**

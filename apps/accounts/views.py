@@ -1,3 +1,5 @@
+import logging
+
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -18,6 +20,8 @@ from .throttling import (
     RealIpScopedRateThrottle,
     RealIpSostenidoScopedRateThrottle,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class MeView(APIView):
@@ -78,6 +82,20 @@ class RegistroView(APIView):
         entrada.is_valid(raise_exception=True)
 
         usuario = services.usuario_registrar(**entrada.validated_data)
+
+        # Se manda el código de una vez, sin esperar a que el alumno entre a
+        # su perfil y pulse "Verificar correo" -- Alan: "yo quería que se
+        # verificara al registrar". Envuelto en try/except a propósito: si
+        # el envío falla (Brevo caído, cupo agotado), la cuenta YA EXISTE y
+        # vale más dejarlo seguir -- puede volver a pedir el código desde su
+        # perfil -- que perder el registro completo por un correo que no
+        # salió.
+        try:
+            services.verificacion_email_solicitar(usuario=usuario)
+        except Exception:
+            logger.exception(
+                "No se pudo enviar el código de verificación al registrar a %s", usuario.username
+            )
 
         refresh = RefreshToken.for_user(usuario)
         return Response(
